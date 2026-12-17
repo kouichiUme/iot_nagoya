@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>先に測る。あとで動く。｜iPhoneのLiDARとNav2で進める異常検知ロボット開発｜iot.nagoya</title>
+  <meta name="description" content="アームが動く前にiPhoneで作業台まわりを計測。GLBから2D地図を作り、シミュレーションで自己位置推定とNav2による目標地点への移動を試した記録です。TRIZの3つの発明原理から開発の順序を振り返ります。">
+  <style>
+    :root {
+      --ink: #162033;
+      --muted: #52657b;
+      --blue: #1460bf;
+      --green: #087659;
+      --line: #d5e4f4;
+      --mist: #f4f9ff;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-padding-top: 24px; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: linear-gradient(#f1f8ff, #fff 720px);
+      font: 17px/1.95 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
+      overflow-wrap: anywhere;
+      line-break: strict;
+    }
+    a { color: var(--blue); text-underline-offset: .23em; }
+    a:hover { text-decoration-thickness: .13em; }
+    :focus-visible { outline: 3px solid #0056b3; outline-offset: 5px; }
+    .wrap { width: min(1080px, calc(100% - 48px)); margin-inline: auto; }
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 17px; }
+    .bar a { font-size: 14px; }
+    .bar .logo { color: var(--ink); font-weight: 850; font-size: 18px; text-decoration: none; letter-spacing: .015em; }
+    header { border-bottom: 1px solid var(--line); }
+    .hero { display: grid; grid-template-columns: 1fr 1.03fr; gap: 30px; align-items: center; padding-block: 66px 50px; }
+    .label, .number { color: var(--blue); font-weight: 750; letter-spacing: .08em; font-size: 13px; }
+    h1, h2, h3, p, figure, dl { margin: 0; }
+    h1 { margin-block: 15px 22px; font-size: clamp(46px, 6.1vw, 78px); line-height: 1.16; letter-spacing: -.06em; }
+    .subtitle { font-size: clamp(18px, 1.9vw, 22px); line-height: 1.65; font-weight: 650; }
+    .meta { display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--muted); margin-top: 19px; font-size: 14px; }
+    .meta strong { color: var(--green); }
+    .drawing svg { display: block; width: 100%; height: auto; }
+    figcaption { text-align: center; color: var(--muted); font-size: 13px; line-height: 1.65; margin-top: 10px; }
+    .story { width: min(740px, calc(100% - 48px)); margin: 0 auto; padding-bottom: 68px; }
+    .intro { font-size: 19px; }
+    .intro strong { color: var(--green); }
+    .story p + p { margin-top: 1em; }
+    section { margin-top: 48px; padding-top: 34px; border-top: 1px solid var(--line); }
+    h2 { font-size: clamp(25px, 3.2vw, 34px); line-height: 1.45; letter-spacing: -.035em; margin: 7px 0 20px; }
+    h3 { margin: 28px 0 8px; font-size: 21px; line-height: 1.55; }
+    .route { margin: 24px 0 26px; padding: 0; list-style: none; }
+    .route li { display: grid; grid-template-columns: 24px 10em 1fr; gap: 12px; align-items: baseline; padding: 13px 0; border-bottom: 1px solid var(--line); line-height: 1.65; }
+    .route li:first-child { border-top: 1px solid var(--line); }
+    .route span { font-size: 14px; color: var(--blue); font-weight: 750; }
+    .route b { font-size: 16px; }
+    .route div { color: var(--muted); font-size: 16px; }
+    dl { margin-block: 22px; border-left: 3px solid #229d7c; padding: 0 0 0 22px; }
+    dt { color: var(--green); font-weight: 750; }
+    dd { margin: 0 0 15px; }
+    .demo { background: var(--mist); border: 1px solid var(--line); border-radius: 20px; padding: clamp(16px, 3vw, 28px); margin-block: 26px; }
+    .demo figcaption { color: var(--ink); text-align: left; font-size: 17px; font-weight: 700; margin: 0 0 18px; }
+    .demo .reading { display: flex; align-items: baseline; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
+    output { color: var(--blue); font: 750 clamp(24px, 3vw, 32px)/1.4 ui-monospace, monospace; }
+    .ruler { position: relative; margin: 32px 6px 5px; height: 26px; border-block: 1px solid #88a9ca; background: repeating-linear-gradient(to right,#86a5c8 0 1px,transparent 1px 5%),white; }
+    .ruler::after { content: ""; position: absolute; inset: -6px auto -6px 50%; width: 2px; background: var(--ink); }
+    .ruler i { position: absolute; z-index: 1; top: 50%; left: 67.46%; width: 17px; height: 17px; border-radius: 50%; background: #0963c7; border: 3px solid white; box-shadow: 0 0 0 1px #0963c7; transform: translate(-50%, -50%); }
+    .axis { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; font-size: 13px; color: var(--muted); }
+    .axis :last-child { text-align: right; }
+    .control { margin-top: 18px; }
+    label { font-size: 15px; font-weight: 600; }
+    input { width: 100%; margin: 0; accent-color: var(--blue); height: 34px; display: block; cursor: pointer; }
+    .formula { margin-top: 18px; color: var(--muted); font-size: 14px; line-height: 1.75; }
+    .refs { padding-left: 1.3em; font-size: 15px; color: var(--muted); }
+    .refs li { margin-top: 12px; }
+    .refs a { font-weight: 650; }
+    footer { background: var(--mist); border-top: 1px solid var(--line); }
+    @media(max-width: 780px) {
+      .hero { grid-template-columns: 1fr; gap: 20px; padding-block: 34px 30px; }
+      .drawing { width: min(460px, 100%); margin-inline: auto; }
+      .wrap,.story { width: min(calc(100% - 36px), 610px); }
+      h1 { font-size: clamp(44px, 11.6vw, 62px); margin-block: 12px 18px; }
+      body { font-size: 16px; }
+      .intro { font-size: 17px; }
+      .route li { grid-template-columns: 24px 1fr; gap: 4px 8px; }
+      .route div { grid-column: 2; }
+      section { margin-top: 35px; padding-top: 24px; }
+      .bar a { font-size: 13px; }
+    }
+    @media print {
+      .bar, .control { display: none; }
+      .hero { padding-block: 0 16px; }
+      body { color: black; background: white; font-size: 11pt; }
+      h2,h3 { break-after: avoid; }
+      figure,li,dl { break-inside: avoid; }
+      .story { padding: 0; }
+    }
+  </style>
+</head>
+<body>
+<header id="top">
+  <nav class="wrap bar" aria-label="サイト内">
+    <a class="logo" href="../../index.html">iot.nagoya</a>
+    <a href="../../index.html#projects">← Projects に戻る</a>
+  </nav>
+</header>
+<main>
+<article>
+  <div class="wrap hero">
+    <div>
+      <div class="label">実装ノート 01　／　LiDAR × ROS 2</div>
+      <h1>先に測る。<br>あとで動く。</h1>
+      <p class="subtitle">アームが動く前に、iPhoneで<br>異常検知ロボットの地図を作る</p>
+      <div class="meta"><time datetime="2026-12-18">2026.12.18</time><strong>シミュレーションで目標地点に到達</strong></div>
+    </div>
+    <figure class="drawing">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 360" role="img" aria-label="手持ちのスマートフォンで、モニターを載せた作業台やその脚を計測する模式図">
+        <defs>
+          <pattern id="grid" width="60" height="28" patternUnits="userSpaceOnUse">
+            <path d="M0 0 60 28M60 0 0 28" stroke="#cbdff3" stroke-width=".9"/>
+          </pattern>
+          <linearGradient id="scan" x1="0" y1=".6" x2="1" y2=".4">
+            <stop stop-color="#16be9d" stop-opacity=".38"/>
+            <stop offset="1" stop-color="#16be9d" stop-opacity=".05"/>
+          </linearGradient>
+          <linearGradient id="screen" x1="0" y1="0" x2=".9" y2="1">
+            <stop stop-color="#195396"/><stop offset="1" stop-color="#267fe0"/>
+          </linearGradient>
+          <g id="leg" stroke="#426694" stroke-width="1.6" stroke-linejoin="round">
+            <path d="M-8 0V89L0 93V4Z" fill="#b1cff4"/>
+            <path d="M0 4V93L8 89V0Z" fill="#8aaed9"/>
+          </g>
+        </defs>
+        <path d="M12 198 200 110 512 218 512 278 340 358 12 270Z" fill="url(#grid)"/>
+        <path d="M157 244 270 190 470 281 358 335Z" fill="#234d81" opacity=".07"/>
+        <use href="#leg" x="274" y="101"/>
+        <use href="#leg" x="450" y="181"/>
+        <use href="#leg" x="184" y="142"/>
+        <use href="#leg" x="359" y="222"/>
+        <g stroke="#305682" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M166 140 359 231 468 180 468 191 359 242 166 151Z" fill="#c6e1fb"/>
+          <path d="M359 231 468 180 468 191 359 242Z" fill="#82b0e7"/>
+          <path d="M274 90 468 180 359 231 166 140Z" fill="#fff"/>
+          <path d="M299 135 320 125 357 142 336 152Z" fill="#b4d2ef"/>
+          <path d="M323 113V134L337 141V120Z" fill="#9cbfe2"/>
+          <g transform="matrix(1 .465 0 1 273 31)">
+            <rect width="119" height="77" rx="4" fill="#cee8ff"/>
+            <rect x="6" y="6" width="107" height="61" rx="1" fill="url(#screen)" stroke-width="1.5"/>
+            <path d="M16 41H32L38 28 47 53 55 18 62 45 73 37 77 41H103" fill="none" stroke="#a7ffdc" stroke-width="2.6"/>
+            <circle cx="59" cy="72" r="1.5" fill="#305682" stroke="none"/>
+          </g>
+          <path d="M254 143 329 178 308 188 233 153Z" fill="#d4e9ff"/>
+          <path d="M248 149 313 179M243 152 306 181" stroke="#7396bf" stroke-width="2.5" stroke-dasharray="2 5"/>
+          <path d="M359 175 388 161 433 182 404 196 404 209 359 188Z" fill="#e9f5ff"/>
+          <path d="M404 196 433 182V195L404 209Z" fill="#aaccec"/>
+          <path d="M359 175 404 196" fill="none"/>
+          <path d="M387 167 412 179M380 170 405 182" fill="none" stroke-width="1.3"/>
+          <circle cx="370" cy="186" r="3.2" stroke="none" fill="#00876d"/>
+        </g>
+        <path d="M100 183 277 37 385 87 362 313 187 239Z" fill="url(#scan)"/>
+        <g fill="none" stroke="#0b9779" stroke-width="1.5" stroke-dasharray="4 5">
+          <path d="M100 183 277 37M100 183 309 188M100 183 359 314M100 183 184 235M100 183 273 107"/>
+          <path d="M166 140 359 231 468 180M359 231V314M184 150V235" stroke-width="2.3" stroke-dasharray="1 5"/>
+        </g>
+        <g stroke="#fff" stroke-width="2" fill="#009775">
+          <circle cx="277" cy="37" r="4.5"/><circle cx="273" cy="107" r="4.5"/>
+          <circle cx="166" cy="140" r="4.5"/><circle cx="309" cy="188" r="4.5"/>
+          <circle cx="359" cy="231" r="4.5"/><circle cx="359" cy="314" r="4.5"/>
+          <circle cx="184" cy="235" r="4.5"/><circle cx="468" cy="180" r="4.5"/>
+        </g>
+        <g transform="matrix(1 .4 -.12 1 55 136)" stroke="#1c406a" stroke-width="2.4">
+          <rect x="-6" y="4" width="71" height="134" rx="12" fill="#82afdc"/>
+          <rect width="71" height="134" rx="11" fill="#f5fbff"/>
+          <rect x="24" y="6" width="40" height="39" rx="8" fill="#b6d3ef" stroke-width="1.3"/>
+          <g fill="#245680">
+            <circle cx="35" cy="17" r="6"/><circle cx="35" cy="34" r="6"/><circle cx="54" cy="32" r="6"/>
+          </g>
+          <circle cx="49" cy="26" r="4" fill="#25d3a2" stroke="#078267"/>
+          <circle cx="55" cy="14" r="3" fill="#fff" stroke="none"/>
+        </g>
+        <path d="M35 114V71H85" fill="none" stroke="#41688e" stroke-width="1.6"/>
+        <text x="33" y="60" fill="#215382" font-size="17" font-weight="700" letter-spacing="1">LiDAR</text>
+      </svg>
+      <figcaption>作業台まわりを手持ちでスキャンするイメージ</figcaption>
+    </figure>
+  </div>
+
+  <div class="story">
+    <div class="intro">
+      <p>異常検知ロボットのアームが、まだ動きません。</p>
+      <p>本来の構想では、アームの先にセンサーを取り付けて、いろいろな角度から作業台のまわりを測ります。となると、地図を作るのも、ロボットをそこまで走らせるのも、アームが動いてからか……。</p>
+      <p><strong>待てよ。自分の腕なら、もう動くぞ。</strong> (｀・ω・´)ｼｬｷｰﾝ</p>
+      <p>そこで、iPhone 12 Proを手に取って、自分で作業台のまわりをスキャンしました。</p>
+    </div>
+
+    <section>
+      <div class="number">01 ／ 計測と移動</div>
+      <h2>人が測った場所を、ロボットが走る</h2>
+      <p>姉妹サイトの<a href="https://uav.nagoya/">uav.nagoya</a>には「動いて、測る。」と書いてあります。今回はこの順番をひっくり返しました。先に人が測っておいて、あとでシミュレーションの中でロボットを動かします。</p>
+      <ol class="route">
+        <li><span>01</span><b>現場を測る</b><div>iPhoneのLiDARで作業台まわりをスキャンし、立体形状をGLBファイルに保存。</div></li>
+        <li><span>02</span><b>地図に変換する</b><div>GLBに収めた3D形状から、平面上の位置関係がわかる2D地図を作成。</div></li>
+        <li><span>03</span><b>現在地を求める</b><div>シミュレーション内のロボットが、用意した地図のどこにいて、どちらを向いているかを推定。</div></li>
+        <li><span>04</span><b>目標地点へ移動する</b><div>ROS 2のナビゲーションソフトウェア、Nav2に目標を与え、シミュレーションで到達を確認。</div></li>
+      </ol>
+      <p>ここまで進むと、アームを調整している間にも「作業台のどちら側に回り込めば、点検したい場所が見えるか」を地図の上で検討できます。実機での走行や、アームを使った点検はこれからです。</p>
+    </section>
+
+    <section>
+      <div class="number">02 ／ 地図の中身</div>
+      <h2>地図の上で、机は長方形？　それとも四つの点？</h2>
+      <p>四本脚の机を真上から見れば、大きな長方形です。ところが、天板より下の高さで水平に切ってみると、残るのは脚の断面が四つ。どちらも同じ机です。</p>
+      <figure class="drawing" style="margin: 22px auto; max-width: 570px">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 176" role="img" aria-label="左は机の天板を真上から見た長方形。右は天板より下の水平断面で、四隅に脚が見える。">
+          <g fill="#f4f9ff" stroke="#d5e4f4">
+            <rect x="1" y="1" width="246" height="174" rx="15"/>
+            <rect x="273" y="1" width="246" height="174" rx="15"/>
+          </g>
+          <rect x="43" y="25" width="162" height="92" rx="3" fill="#bddafa" stroke="#2369b4" stroke-width="2"/>
+          <rect x="315" y="25" width="162" height="92" rx="3" fill="none" stroke="#869ab2" stroke-dasharray="5 5"/>
+          <g fill="#087659">
+            <rect x="322" y="32" width="15" height="15" rx="2"/>
+            <rect x="455" y="32" width="15" height="15" rx="2"/>
+            <rect x="322" y="95" width="15" height="15" rx="2"/>
+            <rect x="455" y="95" width="15" height="15" rx="2"/>
+          </g>
+          <g text-anchor="middle" font-size="19" font-weight="650" fill="#254564">
+            <text x="124" y="151">真上から見た天板</text>
+            <text x="396" y="151">床に近い高さの断面</text>
+          </g>
+        </svg>
+        <figcaption>同じ机の見え方を比べた模式図。破線は天板の位置を示します。</figcaption>
+      </figure>
+      <p>低い位置で水平に測るセンサーには、脚しか見えないかもしれません。でも、脚の間に車体が収まっても、上に載せたカメラが天板にぶつかることがあります。<strong>センサーには何が見えるか。機体はどこを通れるか。</strong> 3Dから2Dに落とすときは、この二つを分けて考える必要があります。</p>
+      <h3>SLAMと、地図を使った自己位置推定の違い</h3>
+      <p>開発中は、ついまとめて「SLAMとNav2」と呼んでいました。SLAMは、自己位置を推定しながら地図も作っていく処理です。今回は、ロボットが走り出す時点で、手元にすでに2D地図がありました。</p>
+      <p>ロボット側で今回確認したのは、<strong>事前に作った地図を使う自己位置推定と、目標地点への自律移動</strong>です。GLBは、現場で測った形を地図作りの工程に渡す役目を果たしました。</p>
+    </section>
+
+    <section>
+      <div class="number">03 ／ TRIZの40の発明原理</div>
+      <h2>アームが動くまで、地図作りも待つ必要がある？</h2>
+      <p>アームで測ると決めた途端、アームの完成が地図作りの前提になっていました。でも、地図を作るために今ほしいのは、作業台や壁がどこにあるかという情報です。そこに気づくと、作業の順序を変えられます。</p>
+      <p>発明のための考え方を整理したTRIZの「40の発明原理」を借りて、今回の工夫を振り返ってみます。</p>
+      <dl>
+        <dt>第2原理　分離</dt>
+        <dd>環境を測る仕事を、アームを動かす仕事から切り離す。計測はひとまず人間が引き受ける。</dd>
+        <dt>第10原理　先取り作用</dt>
+        <dd>ロボットが走るときに必要になる地図を、先に用意しておく。</dd>
+        <dt>第13原理　逆発想</dt>
+        <dd>「ロボットを動かして現場を測る」から、「現場を測っておいてロボットを動かす」へ、開発の順序を逆にする。</dd>
+      </dl>
+      <p>これで、アームを動かす作業と、地図を使って走らせる作業を並行して進められます。今回いちばん効いたのは、「この工程に必要なデータは、自分の手で先に取れないか？」と考えたことでした。</p>
+    </section>
+
+    <section>
+      <div class="number">04 ／ 次の実験案</div>
+      <h2>同じ場所に戻ったら、同じものが写るか</h2>
+      <p>たとえば、作業台の計器を毎回撮影して、昨日の画像と見比べるとします。計器には何も起きていなくても、カメラの向きが少し変わるだけで、画像の中では針も目盛りも一緒に動いてしまいます。</p>
+      <p>Nav2には、位置や向きが指定した許容範囲に入ったかを調べる到達判定があります。では、点検に必要な精度はどれくらいでしょう。</p>
+      <figure class="demo">
+        <figcaption>カメラの向きを変えると、1 m先でどれだけずれる？</figcaption>
+        <div class="reading">
+          <span>光軸の横ずれ</span>
+          <output id="offset" for="yaw">+34.9 mm</output>
+        </div>
+        <div class="ruler" aria-hidden="true"><i id="marker"></i></div>
+        <div class="axis" aria-hidden="true"><span>−100 mm</span><span>正面</span><span>+100 mm</span></div>
+        <div class="control" id="control" hidden>
+          <label for="yaw">カメラの水平角度　<span id="angle">+2.0°</span></label>
+          <input type="range" id="yaw" min="-5" max="5" step="0.5" value="2">
+          <div class="axis" aria-hidden="true"><span>左 −5°</span><span>0°</span><span>右 +5°</span></div>
+        </div>
+        <p class="formula">幾何計算の例です。カメラの位置を固定し、正面から1 m先に置いた平面を想定しています。光軸の横ずれは 1,000 mm × tan θ。右向きを正としています。ロボットの実測値は含みません。</p>
+      </figure>
+      <p>向きが2度変わると、1 m先で狙う位置は約35 mm動きます。小さな表示灯なら、隣のランプを見ているかもしれません。</p>
+      <p>次の実験案は、作業台に目印を一つ置き、いったん離れて同じ目標地点へ戻る動作を、たとえば5回繰り返すことです。カメラの取り付け位置と画角は固定し、到達するたびに推定位置・向き・画像を記録します。</p>
+      <p>基準画像と比べて、目印の中心が何ピクセルずれたか。点検したい範囲の四隅が、毎回きちんと画面に収まったか。この二つを確かめてみたいと思います。</p>
+      <p>今度は、ロボットが「着きました」と言ったところから、計測の始まりです。</p>
+    </section>
+
+    <section>
+      <div class="number">References</div>
+      <h2>参考資料・関連研究</h2>
+      <ul class="refs">
+        <li><a href="https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#binary-gltf-layout">Khronos Group『glTF 2.0 Specification』§4.4</a>。3Dデータを収めるGLB形式の仕様。</li>
+        <li>Nav2公式ガイドの<a href="https://docs.nav2.org/jazzy/configuration_and_development/first_time_robot_setup_guide/sensors/mapping_localization/">Mapping and Localization</a> と <a href="https://docs.nav2.org/jazzy/configuration_and_development/configuration_guide/core_servers/controller_server/controller_server_plugins/simple_goal_checker/">SimpleGoalChecker</a>。地図作成と自己位置推定の関係、位置と向きの許容値を用いた到達判定の例。</li>
+        <li><a href="https://www.osaka-gu.ac.jp/php/nakagawa/TRIZ/jlectures/TRIZSol0209/InvPrinciplesSal020909.html">中川徹『TRIZの40の発明原理（Salamatov）』</a>。第2・10・13原理を、今回の開発手順に当てはめて考えた。</li>
+        <li><a href="https://arxiv.org/abs/2406.07270" lang="en">Fredriksson et al., Voxel Map to Occupancy Map Conversion Using Free Space Projection for Efficient Map Representation for Aerial and Ground Robots</a>（2024）。3Dのボクセル地図から2D地図を作る際に、高さ方向の空きも考慮する研究。</li>
+        <li><a href="https://publications.ri.cmu.edu/monte-carlo-localization-for-mobile-robots" lang="en">Dellaert et al., Monte Carlo Localization for Mobile Robots</a>（ICRA 1999）。ロボットの自己位置を確率的に求める手法の原論文。</li>
+      </ul>
+    </section>
+  </div>
+</article>
+</main>
+<footer>
+  <div class="wrap bar">
+    <a class="logo" href="../../index.html">iot.nagoya</a>
+    <a href="#top">記事の先頭に戻る ↑</a>
+  </div>
+</footer>
+<script>
+  const yaw = document.getElementById('yaw');
+  function signed(value) {
+    return (value > 0 ? '+' : '') + value.toFixed(1);
+  }
+  function showAngle() {
+    const degrees = yaw.valueAsNumber;
+    const offset = 1000 * Math.tan(degrees * Math.PI / 180);
+    document.getElementById('marker').style.left = (50 + offset / 2) + '%';
+    document.getElementById('angle').textContent = signed(degrees) + '°';
+    document.getElementById('offset').value = signed(offset) + ' mm';
+    yaw.setAttribute('aria-valuetext', signed(degrees) + '度');
+  }
+  yaw.addEventListener('input', showAngle);
+  showAngle();
+  document.getElementById('control').hidden = false;
+</script>
+</body>
+</html>
