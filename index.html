@@ -261,6 +261,25 @@
       font-size: 15px;
     }
 
+    .field-note {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 28px;
+      border-left: 5px solid var(--green);
+    }
+
+    .field-note .kicker { color: #1561bc; }
+    .field-note h3 { margin: 6px 0; font-size: clamp(22px, 3vw, 30px); line-height: 1.5; }
+    .field-note a { color: #125ab2; }
+    .field-note a:hover, .field-note a:focus-visible { text-decoration: underline; }
+
+    @media (max-width: 700px) {
+      .field-note { grid-template-columns: 1fr; justify-items: start; }
+      #projects { scroll-margin-top: 88px; }
+    }
+
     .tags {
       display: flex;
       flex-wrap: wrap;
@@ -446,6 +465,15 @@
             実装メモ、検証ログ、GitHub README、note記事、論文メモへ展開していくための技術テーマです。
           </p>
         </div>
+
+        <article class="card field-note">
+          <div>
+            <div class="kicker">実装ノート 01 ／ LiDAR × ROS 2</div>
+            <h3>先に測る。あとで動く。</h3>
+            <p>アームが動く前に、iPhoneで作業台まわりをスキャン。GLBから作った2D地図で自己位置を推定し、シミュレーションでNav2の目標地点まで移動しました。</p>
+          </div>
+          <a class="btn" href="projects/iphone-lidar-nav2/index.html" aria-label="「先に測る。あとで動く。」の実装ノートを読む">記事を読む →</a>
+        </article>
 
         <div class="tags" aria-label="technology keywords">
           <span class="tag">Sensor</span>
